@@ -15,9 +15,6 @@ ENV_SENSOR_KEYS = frozenset(
     {"temp", "hum", "pres", "water_level", "water_surface_cm", "alt"}
 )
 
-# BT/Modbus-Keys, die an virtuellen Hubs nicht angelegt werden (Diagnostik)
-VIRTUAL_SKIP_DYNAMIC_TYPES = frozenset({"bat"})
-
 # --- PlantBot minimal validator ---
 def _plantbot_value_is_valid(props, value):
     # Basic empty checks
@@ -207,8 +204,6 @@ def _discover_sensors(coordinator) -> list["PlantbotHASensor"]:
                 addr_str = str(addr)
                 for sensor_type in config["sensor_types"]:
                     if sensor_type not in values:
-                        continue
-                    if virtual and sensor_type in VIRTUAL_SKIP_DYNAMIC_TYPES:
                         continue
                     key = f"{config['prefix']}_{sensor_type}_{addr_str}"
                     props = _props_for_dynamic_sensor(
