@@ -4,14 +4,17 @@ Alle nennenswerten Änderungen an **PlantBot Bewässerung** (plantbot-HA) werden
 
 ## [1.2.10-zeta] – 2026-12-12
 
-### Neu
+Siehe [`docs/releases/v1.2.10-zeta.md`](docs/releases/v1.2.10-zeta.md) (Änderungen seit **v1.2.10-epsilon**).
 
-- **HA BLE Flower Care Bridge:** Xiaomi `HHCCJCY01` → MQTT `BTSensoren`; eigener Config-Eintrag unter „Eintrag hinzufügen“.
-- **Virtuelle Stationen:** Server-`is_virtual` → in HA keine Pumpen/Ventile/Flow/Bewässerung/Firmware/Buttons, nur BT/Modbus-Sensoren.
+### Features
 
-### Behoben
+- HA BLE Flower Care Bridge (eigener Config-Eintrag) → MQTT `BTSensoren`
+- Virtuelle Stationen (`is_virtual`): keine Bewässerungs-Hardware-Entities in HA
+- Stabile Ventil-Entity-IDs `station_pN_vN`
 
-- BT-Bodenfeuchtigkeit unter 5 % nicht mehr „unbekannt“.
+### Fixes
+
+- BT-Bodenfeuchtigkeit unter 5 % nicht mehr „unbekannt“
 
 ## [1.2.9-epsilon] – 2026-03-22
 
