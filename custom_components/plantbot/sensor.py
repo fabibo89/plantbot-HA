@@ -15,8 +15,8 @@ ENV_SENSOR_KEYS = frozenset(
     {"temp", "hum", "pres", "water_level", "water_surface_cm", "alt"}
 )
 
-# Virtuelle Stationen: nur Status (+ dynamische BT/Modbus unten)
-VIRTUAL_STATION_SENSORS = frozenset({"status"})
+# BT/Modbus-Keys, die an virtuellen Hubs nicht angelegt werden (Diagnostik)
+VIRTUAL_SKIP_DYNAMIC_TYPES = frozenset({"bat"})
 
 # --- PlantBot minimal validator ---
 def _plantbot_value_is_valid(props, value):
@@ -154,35 +154,32 @@ def _discover_sensors(coordinator) -> list["PlantbotHASensor"]:
         station_name = station.get("name", f"Station {station_id}")
         sensoren = station.get("Sensoren") or {}
         virtual = station_is_virtual(station)
-        always_create = (
-            VIRTUAL_STATION_SENSORS
-            if virtual
-            else ALWAYS_CREATE_STATION_SENSORS
-        )
+        always_create = ALWAYS_CREATE_STATION_SENSORS
 
-        # 1. Stations-Metriken (Top-Level)
-        for key, props in SENSOR_TYPES.items():
-            if key in ENV_SENSOR_KEYS:
-                continue  # nur über env_* aus Sensoren.PlantBot
-            if virtual and key not in VIRTUAL_STATION_SENSORS:
-                continue
-            if key in SERVER_ONLY_STATION_SENSORS and not is_server:
-                continue
-            value = station.get(key)
-            if (
-                not props["optional"]
-                or key in station
-                or key in always_create
-            ):
-                if (
-                    props.get("optional", False)
-                    and key not in always_create
-                    and not _plantbot_value_is_valid(props, value)
-                ):
+        # 1. Stations-Metriken (Top-Level) — virtuell: überspringen
+        if not virtual:
+            for key, props in SENSOR_TYPES.items():
+                if key in ENV_SENSOR_KEYS:
+                    continue  # nur über env_* aus Sensoren.PlantBot
+                if key in SERVER_ONLY_STATION_SENSORS and not is_server:
                     continue
-                entities.append(
-                    PlantbotHASensor(coordinator, station_id, key, props, station_name)
-                )
+                value = station.get(key)
+                if (
+                    not props["optional"]
+                    or key in station
+                    or key in always_create
+                ):
+                    if (
+                        props.get("optional", False)
+                        and key not in always_create
+                        and not _plantbot_value_is_valid(props, value)
+                    ):
+                        continue
+                    entities.append(
+                        PlantbotHASensor(
+                            coordinator, station_id, key, props, station_name
+                        )
+                    )
 
         # 2. Environment aus MQTT sensors (PlantBot) — nicht für virtuelle Hubs
         if not virtual:
@@ -209,6 +206,8 @@ def _discover_sensors(coordinator) -> list["PlantbotHASensor"]:
                 addr_str = str(addr)
                 for sensor_type in config["sensor_types"]:
                     if sensor_type not in values:
+                        continue
+                    if virtual and sensor_type in VIRTUAL_SKIP_DYNAMIC_TYPES:
                         continue
                     key = f"{config['prefix']}_{sensor_type}_{addr_str}"
                     props = _props_for_dynamic_sensor(
