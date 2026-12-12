@@ -11,6 +11,17 @@ ALERT_CODE_LABELS = {
     "water_level_low": "Wasserstand niedrig",
 }
 
+# HA Xiaomi BLE Flower Care → PlantBot MQTT bridge (options on server entry)
+FLOWER_CARE_MODEL = "HHCCJCY01"
+DEFAULT_BLE_BRIDGE_STATION_KEY = "ha-ble"
+CONF_BLE_BRIDGE_ENABLED = "ble_bridge_enabled"
+CONF_BLE_BRIDGE_STATION_KEY = "ble_bridge_station_key"
+CONF_BLE_BRIDGE_DEVICES = "ble_bridge_devices"
+# Options-Flow keys (same values; kept explicit for readability)
+OPTION_BLE_BRIDGE_ENABLED = CONF_BLE_BRIDGE_ENABLED
+OPTION_BLE_BRIDGE_STATION_KEY = CONF_BLE_BRIDGE_STATION_KEY
+OPTION_BLE_BRIDGE_DEVICES = CONF_BLE_BRIDGE_DEVICES
+
 
 def station_device_identifiers(station_id: str) -> set[tuple[str, str]]:
     """HA device identifiers for a station.

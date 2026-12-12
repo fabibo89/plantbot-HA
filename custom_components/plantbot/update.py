@@ -36,7 +36,9 @@ _HA_SUMMARY_LINE_RE = re.compile(r"^\s*HA_SUMMARY\s*:\s*(.+?)\s*$", re.IGNORECAS
 _HA_SUMMARY_HEADING_RE = re.compile(r"^\s*##\s*HA\s+Summary\s*$", re.IGNORECASE | re.MULTILINE)
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    coordinator = hass.data[DOMAIN][entry.entry_id]
+    from . import get_coordinator
+
+    coordinator = get_coordinator(hass, entry.entry_id)
     entities = []
     
     # Prüfe ob coordinator.data vorhanden ist

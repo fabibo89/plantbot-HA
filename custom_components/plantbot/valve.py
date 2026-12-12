@@ -12,7 +12,9 @@ _LOGGER = logging.getLogger(__name__)
 ENTITIES: dict[str, "PlantbotHAValve"] = {}
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    coordinator = hass.data[DOMAIN][entry.entry_id]
+    from . import get_coordinator
+
+    coordinator = get_coordinator(hass, entry.entry_id)
     entities = []
     
     # Prüfe ob coordinator.data vorhanden ist

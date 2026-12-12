@@ -2,6 +2,13 @@
 
 Alle nennenswerten Änderungen an **PlantBot Bewässerung** (plantbot-HA) werden hier festgehalten.
 
+## [1.2.11] – 2026-12-12
+
+### Neu
+
+- **HA BLE Flower Care Bridge:** Xiaomi Flower Care (`HHCCJCY01`) → MQTT `plantbot/{station_key}/sensors` im nativen `BTSensoren`-Format.
+- Options am Server-Eintrag: Bridge an/aus, Station-Key (Standard `ha-ble`), Geräte-Multi-Select.
+
 ## [1.2.9-epsilon] – 2026-03-22
 
 ### Behoben / Robustheit

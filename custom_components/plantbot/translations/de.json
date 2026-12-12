@@ -65,6 +65,26 @@
       }
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "HA BLE Flower Care Bridge",
+        "description": "Leitet Xiaomi Flower Care (HHCCJCY01) Messwerte per MQTT an den PlantBot-Server weiter. Station-Key z.B. {station_key} — auf dem Server als IP der virtuellen Station eintragen. Gefundene Geräte: {device_count}.",
+        "data": {
+          "ble_bridge_enabled": "Bridge aktivieren",
+          "ble_bridge_station_key": "Virtuelle Station (Topic-Key / Server-IP)",
+          "ble_bridge_devices": "Flower-Care-Geräte"
+        }
+      }
+    },
+    "error": {
+      "no_flower_care": "Keine Xiaomi Flower Care (HHCCJCY01) Geräte in Home Assistant gefunden",
+      "devices_required": "Mindestens ein Gerät auswählen"
+    },
+    "abort": {
+      "ble_bridge_server_only": "Die BLE-Bridge ist nur für den PlantBot-Server-Eintrag verfügbar"
+    }
+  },
   "services": {
     "open_for_seconds": {
       "name": "Öffne für Sekunden",

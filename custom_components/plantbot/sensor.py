@@ -212,7 +212,9 @@ def _discover_sensors(coordinator) -> list["PlantbotHASensor"]:
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    coordinator = hass.data[DOMAIN][entry.entry_id]
+    from . import get_coordinator
+
+    coordinator = get_coordinator(hass, entry.entry_id)
     known_unique_ids: set[str] = set()
 
     def _add_new_entities() -> None:
