@@ -8,12 +8,15 @@ from homeassistant.helpers.entity import EntityCategory
 
 _LOGGER = logging.getLogger(__name__)
 
-from .const import DOMAIN, station_device_identifiers
+from .const import DOMAIN, station_device_identifiers, station_is_virtual
 
 # Env-Keys aus Sensoren.PlantBot (nicht als Stations-Top-Level-Entity)
 ENV_SENSOR_KEYS = frozenset(
     {"temp", "hum", "pres", "water_level", "water_surface_cm", "alt"}
 )
+
+# Virtuelle Stationen: nur Status (+ dynamische BT/Modbus unten)
+VIRTUAL_STATION_SENSORS = frozenset({"status"})
 
 # --- PlantBot minimal validator ---
 def _plantbot_value_is_valid(props, value):
@@ -150,22 +153,30 @@ def _discover_sensors(coordinator) -> list["PlantbotHASensor"]:
             continue
         station_name = station.get("name", f"Station {station_id}")
         sensoren = station.get("Sensoren") or {}
+        virtual = station_is_virtual(station)
+        always_create = (
+            VIRTUAL_STATION_SENSORS
+            if virtual
+            else ALWAYS_CREATE_STATION_SENSORS
+        )
 
         # 1. Stations-Metriken (Top-Level)
         for key, props in SENSOR_TYPES.items():
             if key in ENV_SENSOR_KEYS:
                 continue  # nur über env_* aus Sensoren.PlantBot
+            if virtual and key not in VIRTUAL_STATION_SENSORS:
+                continue
             if key in SERVER_ONLY_STATION_SENSORS and not is_server:
                 continue
             value = station.get(key)
             if (
                 not props["optional"]
                 or key in station
-                or key in ALWAYS_CREATE_STATION_SENSORS
+                or key in always_create
             ):
                 if (
                     props.get("optional", False)
-                    and key not in ALWAYS_CREATE_STATION_SENSORS
+                    and key not in always_create
                     and not _plantbot_value_is_valid(props, value)
                 ):
                     continue
@@ -173,18 +184,19 @@ def _discover_sensors(coordinator) -> list["PlantbotHASensor"]:
                     PlantbotHASensor(coordinator, station_id, key, props, station_name)
                 )
 
-        # 2. Environment aus MQTT sensors (PlantBot)
-        env = sensoren.get("PlantBot") or {}
-        for key, value in env.items():
-            props = SENSOR_TYPES.get(key)
-            if not props:
-                continue
-            # Anlegen sobald der Key im Payload ist (Wert darf später kommen)
-            entities.append(
-                PlantbotHASensor(
-                    coordinator, station_id, f"env_{key}", props, station_name
+        # 2. Environment aus MQTT sensors (PlantBot) — nicht für virtuelle Hubs
+        if not virtual:
+            env = sensoren.get("PlantBot") or {}
+            for key, value in env.items():
+                props = SENSOR_TYPES.get(key)
+                if not props:
+                    continue
+                # Anlegen sobald der Key im Payload ist (Wert darf später kommen)
+                entities.append(
+                    PlantbotHASensor(
+                        coordinator, station_id, f"env_{key}", props, station_name
+                    )
                 )
-            )
 
         # 3. Dynamisch: Modbus / BT
         for config in _DYNAMIC_SECTION_CONFIGS:

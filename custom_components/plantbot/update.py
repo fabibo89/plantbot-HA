@@ -6,7 +6,7 @@ import time
 from typing import Optional
 import re
 
-from .const import DOMAIN, station_device_identifiers
+from .const import DOMAIN, station_device_identifiers, station_is_virtual
 import logging
 
 _LOGGER = logging.getLogger(__name__)
@@ -48,6 +48,9 @@ async def async_setup_entry(hass, entry, async_add_entities):
         return
 
     for station_id, station in coordinator.data.items():
+        if station_is_virtual(station):
+            _LOGGER.debug("Station %s ist virtuell – kein Firmware-Update", station_id)
+            continue
         # Hole IP-Adresse
         station_ip = station.get("ip") or station.get("ip_address")
         station_name = station.get("name", f"Station {station_id}")

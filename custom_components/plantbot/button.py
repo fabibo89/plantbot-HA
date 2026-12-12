@@ -3,7 +3,7 @@ from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 import logging
 
-from .const import DOMAIN, station_device_identifiers
+from .const import DOMAIN, station_device_identifiers, station_is_virtual
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -122,6 +122,9 @@ async def async_setup_entry(hass, entry, async_add_entities):
     _LOGGER.debug("Initialisiere Button-Plattform mit %d Stationen", len(coordinator.data))
 
     for station_id, station in coordinator.data.items():
+        if station_is_virtual(station):
+            _LOGGER.debug("Station %s ist virtuell – keine Buttons", station_id)
+            continue
         station_name = station.get("name", f"Station {station_id}")
         station_ip = station.get("ip") or station.get("ip_address")
 

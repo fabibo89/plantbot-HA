@@ -438,6 +438,7 @@ class PlantbotHACoordinator(DataUpdateCoordinator):
                     station_id = ip
                 
                 station_name = station.get("name", f"Station {station_id}")
+                is_virtual = bool(station.get("is_virtual"))
                 
                 # Hole Pflanzen für diese Station
                 plant_mapping = {}
@@ -527,31 +528,32 @@ class PlantbotHACoordinator(DataUpdateCoordinator):
                         except Exception as e:
                             _LOGGER.warning("Fehler beim Abrufen der Sensor-Devices für Station %s: %s", station_id, e, exc_info=True)
                         
-                        # Hole Jobs (Warteschlange) vom Server
+                        # Hole Jobs (Warteschlange) vom Server — nicht für virtuelle Stationen
                         jobs_count = 0
-                        try:
-                            jobs_endpoint = f"{self.server_url}/api/v1/watering/jobs?station_id={station_id}&status=pending&limit=100"
-                            headers = {"Authorization": f"Bearer {self.access_token}"}
-                            async with self.session.get(jobs_endpoint, headers=headers, ssl=False, timeout=10) as response:
-                                if response.status == 200:
-                                    jobs = await response.json()
-                                    jobs_count = len(jobs)
-                                    _LOGGER.debug("Jobs für Station %s erhalten: %d pending Jobs", station_id, jobs_count)
-                                elif response.status == 401:
-                                    # Token könnte abgelaufen sein, versuche Refresh
-                                    await self._refresh_token()
-                                    headers = {"Authorization": f"Bearer {self.access_token}"}
-                                    async with self.session.get(jobs_endpoint, headers=headers, ssl=False, timeout=10) as retry_response:
-                                        if retry_response.status == 200:
-                                            jobs = await retry_response.json()
-                                            jobs_count = len(jobs)
-                                elif response.status == 404:
-                                    _LOGGER.debug("Keine Jobs für Station %s gefunden (404)", station_id)
-                                else:
-                                    _LOGGER.debug("Unerwarteter Status beim Abrufen der Jobs für Station %s: HTTP %s", 
-                                                 station_id, response.status)
-                        except Exception as e:
-                            _LOGGER.warning("Fehler beim Abrufen der Jobs für Station %s: %s", station_id, e, exc_info=True)
+                        if not is_virtual:
+                            try:
+                                jobs_endpoint = f"{self.server_url}/api/v1/watering/jobs?station_id={station_id}&status=pending&limit=100"
+                                headers = {"Authorization": f"Bearer {self.access_token}"}
+                                async with self.session.get(jobs_endpoint, headers=headers, ssl=False, timeout=10) as response:
+                                    if response.status == 200:
+                                        jobs = await response.json()
+                                        jobs_count = len(jobs)
+                                        _LOGGER.debug("Jobs für Station %s erhalten: %d pending Jobs", station_id, jobs_count)
+                                    elif response.status == 401:
+                                        # Token könnte abgelaufen sein, versuche Refresh
+                                        await self._refresh_token()
+                                        headers = {"Authorization": f"Bearer {self.access_token}"}
+                                        async with self.session.get(jobs_endpoint, headers=headers, ssl=False, timeout=10) as retry_response:
+                                            if retry_response.status == 200:
+                                                jobs = await retry_response.json()
+                                                jobs_count = len(jobs)
+                                    elif response.status == 404:
+                                        _LOGGER.debug("Keine Jobs für Station %s gefunden (404)", station_id)
+                                    else:
+                                        _LOGGER.debug("Unerwarteter Status beim Abrufen der Jobs für Station %s: HTTP %s", 
+                                                     station_id, response.status)
+                            except Exception as e:
+                                _LOGGER.warning("Fehler beim Abrufen der Jobs für Station %s: %s", station_id, e, exc_info=True)
                         
                 except Exception as e:
                     _LOGGER.warning("Fehler beim Abrufen der Pflanzen für Station %s: %s", station_id, e, exc_info=True)
@@ -564,15 +566,25 @@ class PlantbotHACoordinator(DataUpdateCoordinator):
                     if isinstance(self.data, dict):
                         existing = (self.data.get(result_key) or {}).copy()
 
+                    if is_virtual:
+                        num_pumps = 0
+                        num_valves = 0
+                        fertilizer_pump = None
+                    else:
+                        num_pumps = station.get("num_pumps", 1)
+                        num_valves = station.get("num_valves", 8)
+                        fertilizer_pump = station.get("fertilizer_pump_number")
+
                     station_entry = {
                         "id": station_id,
                         "name": station_name,
                         "ip": ip,
                         "source": "server",
                         "available": existing.get("available", False),
-                        "num_pumps": station.get("num_pumps", 1),
-                        "num_valves": station.get("num_valves", 8),
-                        "fertilizer_pump_number": station.get("fertilizer_pump_number"),
+                        "is_virtual": is_virtual,
+                        "num_pumps": num_pumps,
+                        "num_valves": num_valves,
+                        "fertilizer_pump_number": fertilizer_pump,
                         "plant_mapping": plant_mapping,
                         "sensor_mapping": sensor_mapping,
                         "jobs": jobs_count,
@@ -605,9 +617,10 @@ class PlantbotHACoordinator(DataUpdateCoordinator):
                         "ip": ip,
                         "source": "server",
                         "available": False,
-                        "num_pumps": station.get("num_pumps", 1),
-                        "num_valves": station.get("num_valves", 8),
-                        "fertilizer_pump_number": station.get("fertilizer_pump_number"),
+                        "is_virtual": is_virtual,
+                        "num_pumps": 0 if is_virtual else station.get("num_pumps", 1),
+                        "num_valves": 0 if is_virtual else station.get("num_valves", 8),
+                        "fertilizer_pump_number": None if is_virtual else station.get("fertilizer_pump_number"),
                         "plant_mapping": plant_mapping,
                         "sensor_mapping": sensor_mapping,
                         "jobs": jobs_count,

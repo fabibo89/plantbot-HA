@@ -2,6 +2,12 @@
 
 Alle nennenswerten Änderungen an **PlantBot Bewässerung** (plantbot-HA) werden hier festgehalten.
 
+## [1.2.13] – 2026-12-12
+
+### Verhalten
+
+- **Virtuelle Stationen:** Server-Flag `is_virtual` → in HA keine Pumpen/Ventile/Flow/Bewässerung/Firmware/Buttons, nur Status + BT/Modbus-Sensoren.
+
 ## [1.2.12] – 2026-12-12
 
 ### Neu

@@ -33,3 +33,10 @@ def station_device_identifiers(station_id: str) -> set[tuple[str, str]]:
     sid = str(station_id)
     return {(DOMAIN, sid), (DOMAIN, f"station_{sid}")}
 
+
+def station_is_virtual(station: dict | None) -> bool:
+    """True for virtual sensor-hub stations (no watering hardware)."""
+    if not isinstance(station, dict):
+        return False
+    return bool(station.get("is_virtual"))
+

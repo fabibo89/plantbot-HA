@@ -2,7 +2,7 @@ import logging
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
-from .const import DOMAIN, station_device_identifiers
+from .const import DOMAIN, station_device_identifiers, station_is_virtual
 from .coordinator import PlantbotHACoordinator
 from .valve import ENTITIES
 
@@ -34,7 +34,11 @@ def _async_register_station_devices(
             "config_entry_id": entry.entry_id,
             "identifiers": identifiers,
             "manufacturer": "PlantBot",
-            "model": "Bewässerungsstation",
+            "model": (
+                "Virtuelle Station"
+                if station_is_virtual(station)
+                else "Bewässerungsstation"
+            ),
             "name": station.get("name") or f"Station {station_id}",
         }
         ip = station.get("ip")

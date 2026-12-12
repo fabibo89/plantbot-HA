@@ -1,6 +1,6 @@
 import logging
 from homeassistant.components.valve import ValveEntity, ValveEntityFeature
-from .const import DOMAIN, station_device_identifiers
+from .const import DOMAIN, station_device_identifiers, station_is_virtual
 from homeassistant.core import callback
 from homeassistant.components.valve import ValveDeviceClass
 from homeassistant.exceptions import HomeAssistantError
@@ -27,6 +27,9 @@ async def async_setup_entry(hass, entry, async_add_entities):
     _LOGGER.debug("Initialisiere Valve-Plattform mit %d Stationen", len(coordinator.data))
 
     for station_id, station in coordinator.data.items():
+        if station_is_virtual(station):
+            _LOGGER.debug("Station %s ist virtuell – keine Ventile", station_id)
+            continue
         num_pumps = station.get("num_pumps", 1)
         num_valves = station.get("num_valves", 8)
         fertilizer_pump = station.get("fertilizer_pump_number")
