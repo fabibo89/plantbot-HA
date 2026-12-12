@@ -66,6 +66,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
             _LOGGER.error("Kein connection_type in Config-Daten gefunden")
             return False
 
+        # Dedicated HA BLE Bridge entry: only MQTT publish, no station platforms
+        if connection_type == "ble_bridge":
+            return await _async_setup_ble_bridge_entry(hass, entry)
+
         if connection_type == "server":
             if not config_data.get("server_url"):
                 _LOGGER.error("Kein server_url in Config-Daten gefunden")
@@ -131,8 +135,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
                 "Automation-Geräte-Trigger erscheinen nicht"
             )
 
-        # HA Xiaomi BLE Flower Care → PlantBot MQTT (nur Server-Eintrag)
-        if connection_type == "server":
+        # Legacy: Bridge als Option am Server-Eintrag (nur wenn kein eigener Bridge-Eintrag)
+        if connection_type == "server" and not _has_dedicated_ble_bridge(hass):
             from .ble_bridge import FlowerCareBleBridge
 
             bridge = FlowerCareBleBridge(hass, entry, coordinator)
@@ -150,6 +154,49 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
     except Exception as e:
         _LOGGER.exception("Kritischer Fehler beim Laden der PlantBot HA Integration: %s", e)
         return False
+
+
+def _has_dedicated_ble_bridge(hass: HomeAssistant) -> bool:
+    for e in hass.config_entries.async_entries(DOMAIN):
+        if e.data.get("connection_type") == "ble_bridge":
+            return True
+    return False
+
+
+async def _async_setup_ble_bridge_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Setup for connection_type=ble_bridge (Flower Care → MQTT only)."""
+    from .ble_bridge import BleBridgeMqttHost, FlowerCareBleBridge
+    from .const import OPTION_BLE_BRIDGE_ENABLED
+
+    if not entry.data.get("mqtt_broker"):
+        _LOGGER.error("HA BLE Bridge: kein MQTT-Broker (Server-Eintrag nötig)")
+        return False
+
+    # Avoid double-publish: turn off legacy bridge options on server entries
+    for other in hass.config_entries.async_entries(DOMAIN):
+        if other.entry_id == entry.entry_id:
+            continue
+        if other.data.get("connection_type") != "server":
+            continue
+        if not (other.options or {}).get(OPTION_BLE_BRIDGE_ENABLED):
+            continue
+        new_opts = dict(other.options or {})
+        new_opts[OPTION_BLE_BRIDGE_ENABLED] = False
+        hass.config_entries.async_update_entry(other, options=new_opts)
+        runtime = _entry_runtime(hass, other.entry_id)
+        if runtime and runtime.get("ble_bridge"):
+            await runtime["ble_bridge"].async_stop()
+
+    mqtt_host = BleBridgeMqttHost(dict(entry.data))
+    bridge = FlowerCareBleBridge(hass, entry, mqtt_host)
+    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {
+        "coordinator": None,
+        "ble_bridge": bridge,
+    }
+    await bridge.async_start()
+    entry.async_on_unload(entry.add_update_listener(_async_update_listener))
+    _LOGGER.info("HA BLE Bridge Entry geladen: %s", entry.title)
+    return True
 
 
 def _entry_runtime(hass: HomeAssistant, entry_id: str):
@@ -175,7 +222,16 @@ async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> Non
     if not runtime:
         return
     bridge = runtime.get("ble_bridge")
-    if bridge is None and entry.data.get("connection_type") == "server":
+    conn = entry.data.get("connection_type")
+    if bridge is None and conn == "ble_bridge":
+        from .ble_bridge import BleBridgeMqttHost, FlowerCareBleBridge
+
+        bridge = FlowerCareBleBridge(hass, entry, BleBridgeMqttHost(dict(entry.data)))
+        runtime["ble_bridge"] = bridge
+        hass.data[DOMAIN][entry.entry_id] = runtime
+    elif bridge is None and conn == "server" and runtime.get("coordinator"):
+        if _has_dedicated_ble_bridge(hass):
+            return
         from .ble_bridge import FlowerCareBleBridge
 
         bridge = FlowerCareBleBridge(hass, entry, runtime["coordinator"])
@@ -187,6 +243,13 @@ async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> Non
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry):
     """Unload a config entry."""
+    if entry.data.get("connection_type") == "ble_bridge":
+        runtime = _entry_runtime(hass, entry.entry_id)
+        if runtime and runtime.get("ble_bridge"):
+            await runtime["ble_bridge"].async_stop()
+        hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
+        return True
+
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
         runtime = _entry_runtime(hass, entry.entry_id)

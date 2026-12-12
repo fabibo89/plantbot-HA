@@ -3,9 +3,17 @@
     "step": {
       "user": {
         "title": "Verbindungstyp wählen",
-        "description": "Wähle, ob du eine Server-URL oder eine direkte PlantBot IP-Adresse eingeben möchtest.",
+        "description": "Server, direkte Station-IP oder HA BLE Flower Care Bridge (Sensoren aus Home Assistant an den PlantBot-Server).",
         "data": {
           "connection_type": "Verbindungstyp"
+        }
+      },
+      "ble_bridge": {
+        "title": "HA BLE Flower Care Bridge",
+        "description": "Wähle Xiaomi Flower Care (HHCCJCY01) Geräte. Messwerte gehen per MQTT an die virtuelle Station (Key z.B. {station_key}). Gefunden: {device_count}. MQTT kommt vom vorhandenen Server-Eintrag.",
+        "data": {
+          "ble_bridge_station_key": "Virtuelle Station (Topic-Key / Server-IP)",
+          "ble_bridge_devices": "Flower-Care-Geräte"
         }
       },
       "server": {
@@ -63,6 +71,13 @@
           "invalid_mqtt_broker": "Ungültiger MQTT-Broker"
         }
       }
+    },
+    "error": {
+      "no_flower_care": "Keine Xiaomi Flower Care (HHCCJCY01) Geräte in Home Assistant gefunden",
+      "devices_required": "Mindestens ein Gerät auswählen"
+    },
+    "abort": {
+      "ble_bridge_needs_server": "Zuerst einen PlantBot-Server-Eintrag anlegen (MQTT wird davon übernommen)"
     }
   },
   "options": {
@@ -82,7 +97,7 @@
       "devices_required": "Mindestens ein Gerät auswählen"
     },
     "abort": {
-      "ble_bridge_server_only": "Die BLE-Bridge ist nur für den PlantBot-Server-Eintrag verfügbar"
+      "ble_bridge_server_only": "Die BLE-Bridge-Optionen sind nur für Server- oder Bridge-Einträge verfügbar"
     }
   },
   "services": {

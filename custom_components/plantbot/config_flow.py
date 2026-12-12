@@ -28,8 +28,9 @@ class PlantbotHAConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             connection_type = user_input.get("connection_type")
             if connection_type == "server":
                 return await self.async_step_server()
-            else:
-                return await self.async_step_device()
+            if connection_type == "ble_bridge":
+                return await self.async_step_ble_bridge()
+            return await self.async_step_device()
 
         return self.async_show_form(
             step_id="user",
@@ -39,6 +40,7 @@ class PlantbotHAConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         {
                             "server": "Server-URL",
                             "device": "PlantBot IP-Adresse",
+                            "ble_bridge": "HA BLE Flower Care Bridge",
                         }
                     ),
                 }
@@ -345,6 +347,123 @@ class PlantbotHAConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
+    async def async_step_ble_bridge(self, user_input=None):
+        """HA BLE Flower Care → PlantBot MQTT (eigener Config-Eintrag)."""
+        from .ble_bridge import list_flower_care_devices
+
+        mqtt = self._mqtt_from_existing_server_entry()
+        if not mqtt:
+            return self.async_abort(reason="ble_bridge_needs_server")
+
+        devices = list_flower_care_devices(self.hass)
+        errors = {}
+
+        if user_input is not None:
+            station_key = (
+                str(user_input.get(OPTION_BLE_BRIDGE_STATION_KEY) or "")
+                .strip()
+                .lower()
+                .replace(" ", "-")
+            ) or DEFAULT_BLE_BRIDGE_STATION_KEY
+            selected = user_input.get(OPTION_BLE_BRIDGE_DEVICES) or []
+            if isinstance(selected, str):
+                selected = [selected]
+            selected = [d for d in selected if d in devices]
+
+            if not devices:
+                errors["base"] = "no_flower_care"
+            elif not selected:
+                errors["base"] = "devices_required"
+            else:
+                await self.async_set_unique_id(f"ble_bridge_{station_key}")
+                self._abort_if_unique_id_configured()
+                data = {
+                    "connection_type": "ble_bridge",
+                    OPTION_BLE_BRIDGE_ENABLED: True,
+                    OPTION_BLE_BRIDGE_STATION_KEY: station_key,
+                    OPTION_BLE_BRIDGE_DEVICES: selected,
+                    **mqtt,
+                }
+                return self.async_create_entry(
+                    title=f"HA BLE Bridge ({station_key})",
+                    data=data,
+                )
+
+        schema_dict = {
+            vol.Optional(
+                OPTION_BLE_BRIDGE_STATION_KEY,
+                default=DEFAULT_BLE_BRIDGE_STATION_KEY,
+            ): str,
+        }
+        if devices:
+            schema_dict.update(
+                self._ble_devices_schema(
+                    devices, default=[list(devices.keys())[0]] if len(devices) == 1 else []
+                )
+            )
+
+        return self.async_show_form(
+            step_id="ble_bridge",
+            data_schema=vol.Schema(schema_dict),
+            errors=errors,
+            description_placeholders={
+                "device_count": str(len(devices)),
+                "station_key": DEFAULT_BLE_BRIDGE_STATION_KEY,
+            },
+        )
+
+    def _mqtt_from_existing_server_entry(self) -> dict | None:
+        """Reuse MQTT settings from an existing PlantBot Server entry."""
+        for entry in self._async_current_entries():
+            if entry.data.get("connection_type") != "server":
+                continue
+            broker = entry.data.get("mqtt_broker")
+            if not broker:
+                continue
+            mqtt = {
+                "mqtt_broker": broker,
+                "mqtt_port": entry.data.get("mqtt_port", 1883),
+            }
+            if entry.data.get("mqtt_username"):
+                mqtt["mqtt_username"] = entry.data["mqtt_username"]
+            if entry.data.get("mqtt_password"):
+                mqtt["mqtt_password"] = entry.data["mqtt_password"]
+            return mqtt
+        return None
+
+    @staticmethod
+    def _ble_devices_schema(
+        devices: dict[str, str],
+        default: list | None = None,
+        *,
+        required: bool = True,
+    ):
+        default = default or []
+        default = [d for d in default if d in devices]
+        key = (
+            vol.Required(OPTION_BLE_BRIDGE_DEVICES, default=default)
+            if required
+            else vol.Optional(OPTION_BLE_BRIDGE_DEVICES, default=default)
+        )
+        try:
+            from homeassistant.helpers.selector import selector
+
+            field = selector(
+                {
+                    "select": {
+                        "options": [
+                            {"value": did, "label": label}
+                            for did, label in devices.items()
+                        ],
+                        "multiple": True,
+                        "mode": "list",
+                    }
+                }
+            )
+        except Exception:  # noqa: BLE001
+            field = vol.All([vol.In(list(devices.keys()))])
+        return {key: field}
+
     def _is_valid_url(self, url):
         """Einfache URL-Validierung."""
         # Entferne http:// oder https:// für die Validierung
@@ -373,7 +492,7 @@ class PlantbotHAConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class PlantbotHAOptionsFlow(config_entries.OptionsFlow):
-    """Options: HA BLE Flower Care → PlantBot MQTT bridge (Server-Eintrag)."""
+    """Options: Geräte/Station-Key der HA BLE Bridge anpassen."""
 
     def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
         """Store config entry (HA <2024.12); newer HA also injects config_entry."""
@@ -384,16 +503,20 @@ class PlantbotHAOptionsFlow(config_entries.OptionsFlow):
         return getattr(self, "config_entry", None) or self._config_entry
 
     async def async_step_init(self, user_input=None):
-        if self._entry.data.get("connection_type") != "server":
+        conn = self._entry.data.get("connection_type")
+        if conn not in ("server", "ble_bridge"):
             return self.async_abort(reason="ble_bridge_server_only")
 
         from .ble_bridge import list_flower_care_devices
 
         devices = list_flower_care_devices(self.hass)
         errors = {}
+        is_dedicated = conn == "ble_bridge"
 
         if user_input is not None:
-            enabled = bool(user_input.get(OPTION_BLE_BRIDGE_ENABLED, False))
+            enabled = True if is_dedicated else bool(
+                user_input.get(OPTION_BLE_BRIDGE_ENABLED, False)
+            )
             station_key = (
                 str(user_input.get(OPTION_BLE_BRIDGE_STATION_KEY) or "")
                 .strip()
@@ -420,49 +543,39 @@ class PlantbotHAOptionsFlow(config_entries.OptionsFlow):
                 )
 
         opts = self._entry.options or {}
+        data = self._entry.data or {}
         default_devices = [
-            d for d in (opts.get(OPTION_BLE_BRIDGE_DEVICES) or []) if d in devices
+            d
+            for d in (
+                opts.get(OPTION_BLE_BRIDGE_DEVICES)
+                or data.get(OPTION_BLE_BRIDGE_DEVICES)
+                or []
+            )
+            if d in devices
         ]
-        schema_dict = {
-            vol.Required(
-                OPTION_BLE_BRIDGE_ENABLED,
-                default=bool(opts.get(OPTION_BLE_BRIDGE_ENABLED, False)),
-            ): bool,
+        schema_dict: dict = {}
+        if not is_dedicated:
+            schema_dict[
+                vol.Required(
+                    OPTION_BLE_BRIDGE_ENABLED,
+                    default=bool(opts.get(OPTION_BLE_BRIDGE_ENABLED, False)),
+                )
+            ] = bool
+        schema_dict[
             vol.Optional(
                 OPTION_BLE_BRIDGE_STATION_KEY,
                 default=opts.get(
-                    OPTION_BLE_BRIDGE_STATION_KEY, DEFAULT_BLE_BRIDGE_STATION_KEY
+                    OPTION_BLE_BRIDGE_STATION_KEY,
+                    data.get(OPTION_BLE_BRIDGE_STATION_KEY, DEFAULT_BLE_BRIDGE_STATION_KEY),
                 ),
-            ): str,
-        }
+            )
+        ] = str
         if devices:
-            try:
-                from homeassistant.helpers.selector import selector
-
-                schema_dict[
-                    vol.Optional(
-                        OPTION_BLE_BRIDGE_DEVICES,
-                        default=default_devices,
-                    )
-                ] = selector(
-                    {
-                        "select": {
-                            "options": [
-                                {"value": did, "label": label}
-                                for did, label in devices.items()
-                            ],
-                            "multiple": True,
-                            "mode": "list",
-                        }
-                    }
+            schema_dict.update(
+                PlantbotHAConfigFlow._ble_devices_schema(
+                    devices, default_devices, required=is_dedicated
                 )
-            except Exception:  # noqa: BLE001
-                schema_dict[
-                    vol.Optional(
-                        OPTION_BLE_BRIDGE_DEVICES,
-                        default=default_devices,
-                    )
-                ] = vol.All([vol.In(list(devices.keys()))])
+            )
 
         return self.async_show_form(
             step_id="init",

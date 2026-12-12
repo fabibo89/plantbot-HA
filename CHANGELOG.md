@@ -2,6 +2,12 @@
 
 Alle nennenswerten Änderungen an **PlantBot Bewässerung** (plantbot-HA) werden hier festgehalten.
 
+## [1.2.12] – 2026-12-12
+
+### Neu
+
+- **Eintrag hinzufügen → HA BLE Flower Care Bridge:** eigener Config-Eintrag mit Sensor-Auswahl (MQTT vom Server-Eintrag).
+
 ## [1.2.11] – 2026-12-12
 
 ### Neu

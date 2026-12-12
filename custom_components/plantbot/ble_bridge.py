@@ -85,13 +85,15 @@ def _reading_key_for_entity(entry: er.RegistryEntry) -> str | None:
 
 
 def _bridge_options(entry: ConfigEntry) -> dict[str, Any]:
-    """Merge options with legacy data keys."""
+    """Merge options with data keys (dedicated ble_bridge entry is always on)."""
     options = dict(entry.options or {})
     data = entry.data or {}
+    is_dedicated = data.get("connection_type") == "ble_bridge"
+    enabled_default = True if is_dedicated else data.get(CONF_BLE_BRIDGE_ENABLED, False)
     return {
         CONF_BLE_BRIDGE_ENABLED: options.get(
             OPTION_BLE_BRIDGE_ENABLED,
-            data.get(CONF_BLE_BRIDGE_ENABLED, False),
+            enabled_default,
         ),
         CONF_BLE_BRIDGE_STATION_KEY: (
             options.get(OPTION_BLE_BRIDGE_STATION_KEY)
@@ -106,6 +108,28 @@ def _bridge_options(entry: ConfigEntry) -> dict[str, Any]:
             or []
         ),
     }
+
+
+class BleBridgeMqttHost:
+    """Minimal MQTT host for dedicated ble_bridge config entries."""
+
+    def __init__(self, config_data: dict[str, Any]) -> None:
+        self.mqtt_broker = config_data.get("mqtt_broker")
+        self.mqtt_port = int(config_data.get("mqtt_port") or 1883)
+        self.mqtt_username = config_data.get("mqtt_username")
+        self.mqtt_password = config_data.get("mqtt_password")
+
+    def _get_mqtt_client_config(self, client_id: str) -> dict[str, Any]:
+        client_kwargs: dict[str, Any] = {
+            "hostname": self.mqtt_broker,
+            "port": self.mqtt_port,
+            "identifier": client_id,
+        }
+        if self.mqtt_username:
+            client_kwargs["username"] = self.mqtt_username
+        if self.mqtt_password:
+            client_kwargs["password"] = self.mqtt_password
+        return client_kwargs
 
 
 class FlowerCareBleBridge:
